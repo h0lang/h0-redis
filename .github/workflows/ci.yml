@@ -1,0 +1,68 @@
+name: h0-redis CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  linux-x64:
+    name: Linux x64 (Build + RESP2 Protocol Tests + Live TCP Benchmark)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: h0lang/h0
+          path: _h0
+      - name: Build static Linux x64 RESP2 server (37.6 KB, zero deps)
+        run: |
+          chmod +x _h0/h0 _h0/bootstrap/seed/h0-linux-x64
+          _h0/h0 build src/h0-redis.h0 -o h0-redis
+          ls -lh h0-redis
+      - name: Run live RESP2 protocol tests
+        run: bash tests/test-resp2.sh ./h0-redis
+      - name: Run live TCP QPS & latency benchmark
+        run: bash bench/run.sh ./h0-redis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: h0-redis-linux-x64
+          path: h0-redis
+
+  windows-x64:
+    name: Windows x64 (Build + Live RESP2 Test)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: h0lang/h0
+          path: _h0
+      - name: Build standalone Windows PE RESP2 server
+        shell: cmd
+        run: _h0\h0.cmd build src\h0-redis.h0 -o h0-redis.exe
+      - name: Verify live Windows TCP RESP2 PING/SET/GET
+        shell: pwsh
+        run: |
+          python -c "
+          import socket, subprocess
+          p = subprocess.Popen(['h0-redis.exe'], stdout=subprocess.PIPE)
+          try:
+            port = int(p.stdout.readline().decode().strip())
+            s = socket.create_connection(('127.0.0.1', port), timeout=5)
+            s.sendall(b'*1\r\n$4\r\nPING\r\n')
+            assert s.recv(64) == b'+PONG\r\n'
+            s.sendall(b'*3\r\n$3\r\nSET\r\n$1\r\na\r\n$2\r\nh0\r\n')
+            assert s.recv(64) == b'+OK\r\n'
+            s.sendall(b'*2\r\n$3\r\nGET\r\n$1\r\na\r\n')
+            assert s.recv(64) == b'$2\r\nh0\r\n'
+            s.close()
+            print('Windows h0-redis.exe RESP2 PASSED on port', port)
+          finally:
+            p.terminate()
+          "
+      - uses: actions/upload-artifact@v4
+        with:
+          name: h0-redis-windows-x64
+          path: h0-redis.exe
