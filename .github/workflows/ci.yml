@@ -3,6 +3,7 @@ name: h0-redis CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -16,14 +17,14 @@ jobs:
         with:
           repository: h0lang/h0
           path: _h0
-      - name: Build static Linux x64 RESP2 server (37.6 KB, zero deps)
+      - name: Build static Linux x64 RESP2 server (41.3 KB, zero deps)
         run: |
           chmod +x _h0/h0 _h0/bootstrap/seed/h0-linux-x64
           _h0/h0 build src/h0-redis.h0 -o h0-redis
           ls -lh h0-redis
-      - name: Run live RESP2 protocol tests
+      - name: Run live RESP2 protocol & CLI port tests
         run: bash tests/test-resp2.sh ./h0-redis
-      - name: Run live TCP QPS & latency benchmark
+      - name: Run live TCP QPS, 10k-key & 16-client benchmark
         run: bash bench/run.sh ./h0-redis
       - uses: actions/upload-artifact@v4
         with:
@@ -31,7 +32,7 @@ jobs:
           path: h0-redis
 
   windows-x64:
-    name: Windows x64 (Build + Live RESP2 Test)
+    name: Windows x64 (Build + Live RESP2 & Explicit Port Test)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,14 +43,15 @@ jobs:
       - name: Build standalone Windows PE RESP2 server
         shell: cmd
         run: _h0\h0.cmd build src\h0-redis.h0 -o h0-redis.exe
-      - name: Verify live Windows TCP RESP2 PING/SET/GET
+      - name: Verify live Windows TCP RESP2 PING/SET/GET/INCR + explicit port
         shell: pwsh
         run: |
           @'
           import socket, subprocess
-          p = subprocess.Popen(['h0-redis.exe'], stdout=subprocess.PIPE)
+          p = subprocess.Popen(['h0-redis.exe', '16379'], stdout=subprocess.PIPE)
           try:
             port = int(p.stdout.readline().decode().strip())
+            assert port == 16379, f'expected 16379 got {port}'
             s = socket.create_connection(('127.0.0.1', port), timeout=5)
             s.sendall(b'*1\r\n$4\r\nPING\r\n')
             assert s.recv(64) == b'+PONG\r\n'
@@ -57,8 +59,10 @@ jobs:
             assert s.recv(64) == b'+OK\r\n'
             s.sendall(b'*2\r\n$3\r\nGET\r\n$1\r\na\r\n')
             assert s.recv(64) == b'$2\r\nh0\r\n'
+            s.sendall(b'*2\r\n$4\r\nINCR\r\n$1\r\nc\r\n')
+            assert s.recv(64) == b':1\r\n'
             s.close()
-            print('Windows h0-redis.exe RESP2 PASSED on port', port)
+            print('Windows h0-redis.exe RESP2 PASSED on explicit port', port)
           finally:
             p.terminate()
           '@ | python -
@@ -66,3 +70,35 @@ jobs:
         with:
           name: h0-redis-windows-x64
           path: h0-redis.exe
+
+  release:
+    name: Publish Prebuilt Binaries (Linux x64 + Windows x64)
+    needs: [linux-x64, windows-x64]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: h0-redis-linux-x64
+          path: dist/linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: h0-redis-windows-x64
+          path: dist/win
+      - name: Prepare release assets & SHA-256 checksums
+        run: |
+          mkdir -p release
+          cp dist/linux/h0-redis release/h0-redis-linux-x64
+          chmod +x release/h0-redis-linux-x64
+          cp dist/win/h0-redis.exe release/h0-redis-windows-x64.exe
+          (cd release && sha256sum h0-redis-linux-x64 h0-redis-windows-x64.exe > SHA256SUMS.txt)
+          cat release/SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release/h0-redis-linux-x64
+            release/h0-redis-windows-x64.exe
+            release/SHA256SUMS.txt

@@ -1,7 +1,8 @@
->+1235gkl
+>+1235gklq
 # Append std/resp2.h0, std/redis-store.h0, std/redis-commands.h0 and
-# std/redis-loop.h0. The process prints its loopback port on stdout.
-0 a:잭	0	0 ?Ea수.1 b:n3	a1 ?b( Y:찍	a .1 ) b:젠	a ?O!b>b65535( Y:찍	a .1 ) c:m0	2112 d:m0	16392 ?O!c!d( Y:찍	a .1 ) e\!c64 \Q8e24d Y:ou	b Y:wr	\b"\n" Y:fl :redis_run	ca
+# std/redis-loop.h0. Usage: h0-redis [PORT] (0 = OS ephemeral loopback port).
+# Prints the bound loopback port on stdout and runs the RESP2 event loop.
+0 a0 bM64 c:a4	1b d-수	1 ?Dcd( ?O!cEc수.1 eM1 f재Vb0ce ?O>f65535Be0.1 af ) e:잭	a0 ?Ee수.1 f:n3	e1 ?f( Y:찍	e .1 ) f:젠	e ?O!f>f65535( Y:찍	e .1 ) g:m0	2112 h:m0	16392 ?O!g!h( Y:찍	e .1 ) i\!g64 \Q8i24h Y:ou	f Y:wr	\b"\n" Y:fl :redis_run	ge
 
 # Keep the event context and clock context live for the full event loop.
 2-redis_run c:m0	56 ?!c.1 d\!c56 e0 Kd40	4 e:tcp_event_open	f ?e( Y:m1	c56 .1 ) e:t_epoch_open	g ?e( Y:tcp_event_close	f Y:m1	c56 .1 ) f\!a40 \Q8f32c e:redis_loop	ab Y:tcp_event_close	Vd0	40 Y:t_epoch_close	\vd40 Y:m1	c56 e
