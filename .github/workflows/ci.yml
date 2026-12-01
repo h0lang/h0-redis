@@ -45,7 +45,7 @@ jobs:
       - name: Verify live Windows TCP RESP2 PING/SET/GET
         shell: pwsh
         run: |
-          python -c "
+          @'
           import socket, subprocess
           p = subprocess.Popen(['h0-redis.exe'], stdout=subprocess.PIPE)
           try:
@@ -61,7 +61,7 @@ jobs:
             print('Windows h0-redis.exe RESP2 PASSED on port', port)
           finally:
             p.terminate()
-          "
+          '@ | python -
       - uses: actions/upload-artifact@v4
         with:
           name: h0-redis-windows-x64
