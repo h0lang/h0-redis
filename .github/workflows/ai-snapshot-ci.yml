@@ -1,0 +1,164 @@
+name: H0 Snapshot CI
+run-name: H0 snapshot ${{ inputs.merge_sha }}
+'on':
+  workflow_dispatch:
+    inputs:
+      merge_sha:
+        description: Exact immutable merge commit to test
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  linux-x64:
+    name: Linux x64 (Build + RESP2 Protocol Tests + Live TCP Benchmark)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - name: Validate immutable commit input
+      shell: pwsh
+      env:
+        H0_SNAPSHOT_SHA: ${{ inputs.merge_sha }}
+      run: |
+        if ($env:H0_SNAPSHOT_SHA -cnotmatch '\A[0-9a-fA-F]{40}\z') {
+          throw 'merge_sha must be a full hexadecimal commit SHA'
+        }
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.merge_sha }}
+        path: source
+        persist-credentials: false
+    - name: Verify checked-out snapshot
+      working-directory: source
+      shell: pwsh
+      env:
+        H0_SNAPSHOT_SHA: ${{ inputs.merge_sha }}
+        H0_SNAPSHOT_BASE: ${{ github.sha }}
+      run: |
+        if ((git rev-parse HEAD) -ine $env:H0_SNAPSHOT_SHA) {
+          throw 'Checked-out commit differs from merge_sha'
+        }
+        $parents = @()
+        $commitHeaders = git cat-file -p HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect immutable commit' }
+        foreach ($line in $commitHeaders) {
+          if ($line -eq '') { break }
+          if ($line -cmatch '^parent ([0-9a-f]{40})$') { $parents += $Matches[1] }
+        }
+        if ($parents.Count -ne 2 -or $parents[0] -ine $env:H0_SNAPSHOT_BASE) {
+          throw 'Snapshot must be a two-parent merge based on the workflow source commit'
+        }
+    - name: Checkout pinned H0 self-hosted compiler
+      uses: actions/checkout@v4
+      with:
+        repository: h0lang/h0
+        ref: 40773e91093de4433e61536b7ca5fa45a6f19289
+        path: _h0
+        persist-credentials: false
+    - name: Verify pinned compiler checkout
+      working-directory: _h0
+      shell: pwsh
+      run: |
+        if ((git rev-parse HEAD) -cne '40773e91093de4433e61536b7ca5fa45a6f19289') {
+          throw 'Compiler checkout differs from the trusted pin'
+        }
+    - name: Build static Linux x64 RESP2 server (41.3 KB, zero deps)
+      working-directory: source
+      run: |
+        chmod +x ../_h0/h0 ../_h0/bootstrap/seed/h0-linux-x64
+        ../_h0/h0 build src/h0-redis.h0 -o h0-redis
+        ls -lh h0-redis
+    - name: Run live RESP2 protocol & CLI port tests
+      working-directory: source
+      run: bash tests/test-resp2.sh ./h0-redis
+    - name: Run live TCP QPS, 10k-key & 16-client benchmark
+      working-directory: source
+      run: bash bench/run.sh ./h0-redis
+    - uses: actions/upload-artifact@v4
+      with:
+        name: h0-redis-linux-x64
+        path: source/h0-redis
+  windows-x64:
+    name: Windows x64 (Build + Live RESP2 & Explicit Port Test)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+    - name: Validate immutable commit input
+      shell: pwsh
+      env:
+        H0_SNAPSHOT_SHA: ${{ inputs.merge_sha }}
+      run: |
+        if ($env:H0_SNAPSHOT_SHA -cnotmatch '\A[0-9a-fA-F]{40}\z') {
+          throw 'merge_sha must be a full hexadecimal commit SHA'
+        }
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.merge_sha }}
+        path: source
+        persist-credentials: false
+    - name: Verify checked-out snapshot
+      working-directory: source
+      shell: pwsh
+      env:
+        H0_SNAPSHOT_SHA: ${{ inputs.merge_sha }}
+        H0_SNAPSHOT_BASE: ${{ github.sha }}
+      run: |
+        if ((git rev-parse HEAD) -ine $env:H0_SNAPSHOT_SHA) {
+          throw 'Checked-out commit differs from merge_sha'
+        }
+        $parents = @()
+        $commitHeaders = git cat-file -p HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect immutable commit' }
+        foreach ($line in $commitHeaders) {
+          if ($line -eq '') { break }
+          if ($line -cmatch '^parent ([0-9a-f]{40})$') { $parents += $Matches[1] }
+        }
+        if ($parents.Count -ne 2 -or $parents[0] -ine $env:H0_SNAPSHOT_BASE) {
+          throw 'Snapshot must be a two-parent merge based on the workflow source commit'
+        }
+    - name: Checkout pinned H0 self-hosted compiler
+      uses: actions/checkout@v4
+      with:
+        repository: h0lang/h0
+        ref: 40773e91093de4433e61536b7ca5fa45a6f19289
+        path: _h0
+        persist-credentials: false
+    - name: Verify pinned compiler checkout
+      working-directory: _h0
+      shell: pwsh
+      run: |
+        if ((git rev-parse HEAD) -cne '40773e91093de4433e61536b7ca5fa45a6f19289') {
+          throw 'Compiler checkout differs from the trusted pin'
+        }
+    - name: Build standalone Windows PE RESP2 server
+      working-directory: source
+      shell: cmd
+      run: ..\_h0\h0.cmd build src\h0-redis.h0 -o h0-redis.exe
+    - name: Verify live Windows TCP RESP2 PING/SET/GET/INCR + explicit port
+      working-directory: source
+      shell: pwsh
+      run: |
+        @'
+        import socket, subprocess
+        p = subprocess.Popen(['h0-redis.exe', '16379'], stdout=subprocess.PIPE)
+        try:
+          port = int(p.stdout.readline().decode().strip())
+          assert port == 16379, f'expected 16379 got {port}'
+          with socket.create_connection(('127.0.0.1', port), timeout=5) as s, s.makefile('rb') as reply:
+            s.sendall(b'*1\r\n$4\r\nPING\r\n')
+            assert reply.readline() == b'+PONG\r\n'
+            s.sendall(b'*3\r\n$3\r\nSET\r\n$1\r\na\r\n$2\r\nh0\r\n')
+            assert reply.readline() == b'+OK\r\n'
+            s.sendall(b'*2\r\n$3\r\nGET\r\n$1\r\na\r\n')
+            assert reply.readline() + reply.readline() == b'$2\r\nh0\r\n'
+            s.sendall(b'*2\r\n$4\r\nINCR\r\n$1\r\nc\r\n')
+            assert reply.readline() == b':1\r\n'
+          print('Windows h0-redis.exe RESP2 PASSED on explicit port', port)
+        finally:
+          p.terminate()
+          p.wait(timeout=5)
+        '@ | python -
+    - uses: actions/upload-artifact@v4
+      with:
+        name: h0-redis-windows-x64
+        path: source/h0-redis.exe

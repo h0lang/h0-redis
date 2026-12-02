@@ -7,16 +7,25 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   linux-x64:
     name: Linux x64 (Build + RESP2 Protocol Tests + Live TCP Benchmark)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: h0lang/h0
+          ref: 40773e91093de4433e61536b7ca5fa45a6f19289
           path: _h0
+          persist-credentials: false
       - name: Build static Linux x64 RESP2 server (41.3 KB, zero deps)
         run: |
           chmod +x _h0/h0 _h0/bootstrap/seed/h0-linux-x64
@@ -34,12 +43,18 @@ jobs:
   windows-x64:
     name: Windows x64 (Build + Live RESP2 & Explicit Port Test)
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: h0lang/h0
+          ref: 40773e91093de4433e61536b7ca5fa45a6f19289
           path: _h0
+          persist-credentials: false
       - name: Build standalone Windows PE RESP2 server
         shell: cmd
         run: _h0\h0.cmd build src\h0-redis.h0 -o h0-redis.exe
@@ -52,19 +67,19 @@ jobs:
           try:
             port = int(p.stdout.readline().decode().strip())
             assert port == 16379, f'expected 16379 got {port}'
-            s = socket.create_connection(('127.0.0.1', port), timeout=5)
-            s.sendall(b'*1\r\n$4\r\nPING\r\n')
-            assert s.recv(64) == b'+PONG\r\n'
-            s.sendall(b'*3\r\n$3\r\nSET\r\n$1\r\na\r\n$2\r\nh0\r\n')
-            assert s.recv(64) == b'+OK\r\n'
-            s.sendall(b'*2\r\n$3\r\nGET\r\n$1\r\na\r\n')
-            assert s.recv(64) == b'$2\r\nh0\r\n'
-            s.sendall(b'*2\r\n$4\r\nINCR\r\n$1\r\nc\r\n')
-            assert s.recv(64) == b':1\r\n'
-            s.close()
+            with socket.create_connection(('127.0.0.1', port), timeout=5) as s, s.makefile('rb') as reply:
+              s.sendall(b'*1\r\n$4\r\nPING\r\n')
+              assert reply.readline() == b'+PONG\r\n'
+              s.sendall(b'*3\r\n$3\r\nSET\r\n$1\r\na\r\n$2\r\nh0\r\n')
+              assert reply.readline() == b'+OK\r\n'
+              s.sendall(b'*2\r\n$3\r\nGET\r\n$1\r\na\r\n')
+              assert reply.readline() + reply.readline() == b'$2\r\nh0\r\n'
+              s.sendall(b'*2\r\n$4\r\nINCR\r\n$1\r\nc\r\n')
+              assert reply.readline() == b':1\r\n'
             print('Windows h0-redis.exe RESP2 PASSED on explicit port', port)
           finally:
             p.terminate()
+            p.wait(timeout=5)
           '@ | python -
       - uses: actions/upload-artifact@v4
         with:
