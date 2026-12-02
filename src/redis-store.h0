@@ -1,0 +1,37 @@
+# Unified Arena-Backed Multi-Type Store (Strings, Hashes, Lists, Sets, ZSets).
+# srv (256 B):
+#   0: cur_db, 8: wall_ms, 16: arg_tape, 24: event_ctx, 32: hash_seed,
+#   40: max_keys, 48: used_bytes, 56: max_bytes,
+#   64: arena_base, 72: arena_pos, 80: arena_cap,
+#   88: db_base (16 * 32800 B), 96: peers_base, 104: aof_fd, 112: aof_replaying,
+#   120: cur_peer, 128: cur_peer_idx, 136: pubsub_head, 144: total_cmds, 152: next_cid,
+#   160..255: freelists[12] (classes 32, 64, 128, ..., 65536).
+# DB table (32,800 B): 0: exp_head, 8: next_sweep, 16: key_count, 24: reserved, 32..32800: 4096 buckets.
+# Entry (88 B header):
+#   0: next, 8: alloc_sz, 16: hash, 24: klen, 32: vlen, 40: deadline,
+#   48: backlink, 56: exp_prev, 64: exp_next, 72: type (0=str,1=hash,2=list,3=set,4=zset), 80: aux,
+#   88..88+klen: key bytes, 88+klen..: inline string value (type=0).
+
+1-ra_class ?>a65536.12 b0 c32 W<ca( +b1 cSc1 ) b
+
+2-ra_alloc c\!a256 d:ra_class	b ?Ed12( e:m0	b ?!e.0 \Q8c48+\B8c48b .e ) eS32d f+160Sd3 g\B8cf ?g( h\!g8 \Q8cf\B8h0 \Q8c48+\B8c48e .g ) h\B8c64 i\B8c72 j\B8c80 ?AhG-jie( k+hi \Q8c72+ie \Q8c48+\B8c48e .k ) k:m0	e ?!k.0 \Q8c48+\B8c48e k
+
+3-ra_free ?!b.0 d\!a256 e:ra_class	c ?Ee12( f\B8d48 \Q8d48\i>fc-fc0 .:m1	bc ) fS32e g\B8d48 \Q8d48\i>gf-gf0 h\B8d64 i+h\B8d80 ?AAhGbh<bi( j+160Se3 k\!b8 \Q8k0\B8dj \Q8djb .0 ) :m1	bf
+
+2-redis_hash'a c\!b256 d^\B8c32	14695981039346656037 e0 WG-Zae8( d*^d\B8ae1099511628211 +e8 ) W<eZa( d*^dBae1099511628211 +e1 ) d*^dTd30	13787848793156543929 d*^dTd27	10723151780598845931 ^dTd31
+
+2-redis_find'a c:redis_hash	ab d\!b256 e\B8d0 f++e32S&c4095	3 g\!f8 h\B8g0 Wh( i\!h88 j\B8i24 ?AE\B8i16cEjZa( k\!+h88j l:pb	ka ?l( m\B8i40 ?AmLm\B8d8( Y:redis_remove	bh .0 ) .h ) ) h\B8i0 ) 0
+
+3-redis_deadline d\!b88 e\B8d40 ?Eec.0 f\!a256 g\!\B8f0	32 ?e( h\B8d56 i\B8d64 ?h( j\!h88 \Q8j64i ) ?!h \Q8g0i ?i( j\!i88 \Q8j56h ) ) \Q8d40c ?c( h\B8g0 \Q8d56	0 \Q8d64h ?h( i\!h88 \Q8i56b ) \Q8g0b ) 0
+
+2-redis_free_aux c\!b88 d\B8c72 e\B8c80 ?!e.0 ?OEd1Ed3( We( f\!e32 g\B8f0 h\B8f8 Y:ra_free	aeh eg ) .0 ) ?Ed2( f\!e32 g\B8f0 Wg( h\!g32 i\B8h8 j\B8h24 Y:ra_free	agj gi ) .:ra_free	ae32 ) ?Ed4( f\!e32 g\B8f0 Wg( h\!g40 i\B8h8 j\B8h32 Y:ra_free	agj gi ) .:ra_free	ae32 ) 0
+
+2-redis_remove c\!b88 Y:redis_deadline	ab0 d\B8c0 e\B8c48 f\!e8 \Q8f0d ?d( g\!d88 \Q8g48e ) Y:redis_free_aux	ab g\!a256 h\!\B8g0	32 i\B8h16 ?i \Q8h16-i1 j\B8c8 :ra_free	abj
+
+5-redis_store'ab ?d( f\!d88 ?E\B8f72	0( g\B8f24 h-\B8f8+88g ?LZbh( i\!+d+88gZb Y:b2	bi \Q8f32Zb .:redis_deadline	cde ) ) ) f\!c256 g\!\B8f0	32 ?!d( h\B8g16 i\B8f40 ?!i i262144 ?Ghi.2 ) h++88Za\i<Zb32	32Zb i\B8f48 ?d( j\!d88 k\B8j8 i\i>ik-ik0 ) j\B8f56 ?!j j67108864 ?O>hj>i-jh.2 k:redis_hash	ac l:ra_alloc	ch ?!l.1 m\!lh \Q8m8h \Q8m16k \Q8m24Za \Q8m32Zb \Q8m40	0 \Q8m56	0 \Q8m64	0 \Q8m72	0 \Q8m80	0 n\!+l88Za Y:b2	an o\!+l+88ZaZb Y:b2	bo ?d Y:redis_remove	cd p++\B8f0	32S&k4095	3 q\!p8 r\B8q0 \Q8m0r \Q8m48p \Q8q0l ?r( s\!r88 \Q8s48l ) \Q8g16+\B8g16	1 :redis_deadline	cle
+
+3-redis_create_typed'a d\!b256 e\!\B8d0	32 f\B8e16 g\B8d40 ?!g g262144 ?Gfg.0 h+88Za i\B8d48 j\B8d56 ?!j j67108864 ?O>hj>i-jh.0 k0 ?OEc2Ec4( k:ra_alloc	b32 ?!k.0 l\!k32 \Q8l0	0 \Q8l8	0 \Q8l16	0 \Q8l24	0 ) l:redis_hash	ab m:ra_alloc	bh ?!m( ?k Y:ra_free	bk32 .0 ) n\!mh \Q8n8h \Q8n16l \Q8n24Za \Q8n32	0 \Q8n40	0 \Q8n56	0 \Q8n64	0 \Q8n72c \Q8n80k o\!+m88Za Y:b2	ao p++\B8d0	32S&l4095	3 q\!p8 r\B8q0 \Q8n0r \Q8n48p \Q8q0m ?r( s\!r88 \Q8s48m ) \Q8e16+\B8e16	1 m
+
+2-redis_flush_db c\!a256 d\B8c0 \Q8c0b e\!b32800 @4096( g\B8e+32Sf3 Wg( h\!g88 i\B8h0 Y:redis_remove	ag gi ) ) \Q8e0	0 \Q8e8	0 \Q8e16	0 \Q8c0d 0
+
+2-redis_tick c\!a256 \Q8c8b d\B8c0 e\B8c88 @16( g+e*f32800 h\!g32 i\B8h0 ?AiGb\B8h8( \Q8c0g \Q8h8+b25 Wi( j\!i88 k\B8j64 ?L\B8j40b Y:redis_remove	ai ik ) ) ) \Q8c0d 0

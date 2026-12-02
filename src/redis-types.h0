@@ -1,0 +1,120 @@
+# Rich Redis Data Types: Hash (1), List (2), Set (3), Sorted Set / ZSet (4).
+# All command handlers take ('req, 'tape, "peer, srv) and return 0 on success.
+
+# --- Helper: extract argument i from tape b into slice of a ---
+# Inline pattern: off=\B8b+8Si4, len=\B8b+16Si4, slice=Vaoff+offlen
+
+# ===================== HASH (type = 1) =====================
+# Hash node (32 B + flen + vlen): 0:next, 8:alloc_sz, 16:flen, 24:vlen, 32:field, 32+flen:val
+# Find field b in hash entry a; returns node ptr or 0.
+2-rh_find'b c\!a88 d\B8c80 Wd( e\!d32 f\B8e16 ?EfZb( g\!+d32f ?:pb	gb.d ) d\B8e0 ) 0
+
+# Set field a to value b in hash entry c (srv=d). Returns 1 if new field, 0 if updated, Max on OOM.
+4-rh_set'ab e\!c88 f\B8e80 g0 Wf( h\!f32 i\B8h16 ?EiZa( j\!+f32i ?:pb	ja' ) gf f\B8h0 ) k++32ZaZb l:ra_alloc	dk ?!l.수 m\!lk \Q8m8k \Q8m16Za \Q8m24Zb n\!+l32Za Y:b2	an o\!+l+32ZaZb Y:b2	bo ?f( p\!f32 \Q8m0\B8p0 ?g( q\!g32 \Q8q0l ) ?!g \Q8e80l Y:ra_free	df\B8p8 .0 ) \Q8m0\B8e80 \Q8e80l \Q8e32+\B8e32	1 1
+
+# Delete field a from hash entry b (srv=c). Returns 1 if removed, 0 otherwise.
+3-rh_del'a d\!b88 e\B8d80 f0 We( g\!e32 h\B8g16 ?EhZa( i\!+e32h ?:pb	ia( j\B8g0 ?f( k\!f32 \Q8k0j ) ?!f \Q8d80j \Q8d32-\B8d32	1 Y:ra_free	ce\B8g8 .1 ) ) fe e\B8g0 ) 0
+
+# HSET / HMSET (flag e: 0=HSET returns int, 1=HMSET returns +OK)
+5-rc_hset'ab"c f\B8b0 ?O<f4&f1.:resp_bad_arity	c g\B8b24 h\B8b32 iVag+gh j:redis_find	id ?j( k\!j88 ?D\B8k72	1.:resp_wrongtype	c ) ?!j( j:redis_create_typed	id1 ?!j.:resp_oom	c ) k0 l2 W<lf( m+8Sl4 n\B8bm o\B8b+m8 p\B8b+m16 q\B8b+m24 r:rh_set	Van+noVap+pqjd ?Er수.:resp_oom	c +kr +l2 ) Y:redis_aof_log	ad ?e.:resp_ok	c :resp_number	ck
+
+4-rc_hsetnx'ab"c ?D\B8b0	4.:resp_bad_arity	c e\B8b24 f\B8b32 gVae+ef h:redis_find	gd ?h( i\!h88 ?D\B8i72	1.:resp_wrongtype	c ) ?!h( h:redis_create_typed	gd1 ?!h.:resp_oom	c ) i\B8b40 j\B8b48 kVai+ij l:rh_find	hk ?l.:resp_number	c0 m\B8b56 n\B8b64 o:rh_set	kVam+mnhd ?Eo수.:resp_oom	c Y:redis_aof_log	ad :resp_number	c1
+
+4-rc_hget'ab"c ?D\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_null	c h\!g88 ?D\B8h72	1.:resp_wrongtype	c i\B8b40 j\B8b48 k:rh_find	gVai+ij ?!k.:resp_null	c l\!k32 m\!+k+32\B8l16\B8l24 :resp_bulk	mc
+
+4-rc_hmget'ab"c ?<\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?g( h\!g88 ?D\B8h72	1.:resp_wrongtype	c ) h-\B8b0	2 i:resp_array_hdr	ch ?i.1 j2 W<j\B8b0( k+8Sj4 l\B8bk m\B8b+k8 ?!g( n:resp_null	c ?n.1 +j1 ` ) n:rh_find	gVal+lm ?!n( o:resp_null	c ?o.1 +j1 ` ) o\!n32 p\!+n+32\B8o16\B8o24 q:resp_bulk	pc ?q.1 +j1 ) 0
+
+4-rc_hdel'ab"c ?<\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	1.:resp_wrongtype	c i0 j2 W<j\B8b0( k+8Sj4 l\B8bk m\B8b+k8 n:rh_del	Val+lmgd +in +j1 ) ?!\B8h32 Y:redis_remove	dg :resp_number	ci
+
+4-rc_hexists'ab"c ?D\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	1.:resp_wrongtype	c i\B8b40 j\B8b48 k:rh_find	gVai+ij :resp_number	c!!k
+
+4-rc_hlen'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	1.:resp_wrongtype	c :resp_number	c\B8h32
+
+# HKEYS (e=0), HVALS (e=1), HGETALL (e=2)
+5-rc_hiter'ab"c ?D\B8b0	2.:resp_bad_arity	c f\B8b24 g\B8b32 h:redis_find	Vaf+fgd ?!h.:resp_empty_array	c i\!h88 ?D\B8i72	1.:resp_wrongtype	c j\B8i32 k\iEe2*j2j l:resp_array_hdr	ck ?l.1 m\B8i80 Wm( n\!m32 o\B8n16 p\B8n24 ?De1( q\!+m32o r:resp_bulk	qc ?r.1 ) ?De0( q\!+m+32op r:resp_bulk	qc ?r.1 ) m\B8n0 ) 0
+
+4-rc_hincrby'ab"c ?D\B8b0	4.:resp_bad_arity	c e\B8b56 f\B8b64 gM8 h:resp_int	Vae+efg ?!h.:resp_bad_int	c i\B8g0 j\B8b24 k\B8b32 lVaj+jk m:redis_find	ld ?m( n\!m88 ?D\B8n72	1.:resp_wrongtype	c ) ?!m( m:redis_create_typed	ld1 ?!m.:resp_oom	c ) n\B8b40 o\B8b48 pVan+no q:rh_find	mp r0 ?q( s\!q32 t\!+q+32\B8s16\B8s24 u:resp_int	tg ?!u.:resp_bad_int	c r\B8g0 ) s+ri tM24 u:resp_decimal	ts v:rh_set	pVt0umd ?Ev수.:resp_oom	c :resp_number	cs
+
+4-rc_hincrbyfloat'ab"c ?D\B8b0	4.:resp_bad_arity	c e\B8b56 f\B8b64 gM8 h:resp_f64_parse	Vae+efg ?!h.:resp_bad_float	c i\B8g0 j\B8b24 k\B8b32 lVaj+jk m:redis_find	ld ?m( n\!m88 ?D\B8n72	1.:resp_wrongtype	c ) ?!m( m:redis_create_typed	ld1 ?!m.:resp_oom	c ) n\B8b40 o\B8b48 pVan+no q:rh_find	mp r0 ?q( s\!q32 t\!+q+32\B8s16\B8s24 u:resp_f64_parse	tg ?!u.:resp_bad_float	c r\B8g0 ) s\F+ri tM64 u:resp_f64_fmt	ts v:rh_set	pVt0umd ?Ev수.:resp_oom	c :resp_bulk	Vt0uc
+
+# ===================== LIST (type = 2) =====================
+# List hdr (32 B): 0:head, 8:tail, 16:len. Node (32 B + vlen): 0:prev, 8:next, 16:vlen, 24:alloc_sz, 32:data
+# LPUSH (e=0) / RPUSH (e=1)
+5-rc_lpush'ab"c ?<\B8b0	3.:resp_bad_arity	c f\B8b24 g\B8b32 hVaf+fg i:redis_find	hd ?i( j\!i88 ?D\B8j72	2.:resp_wrongtype	c ) ?!i( i:redis_create_typed	hd2 ?!i.:resp_oom	c ) j\!i88 k\!\B8j80	32 l2 W<l\B8b0( m+8Sl4 n\B8bm o\B8b+m8 p+32o q:ra_alloc	dp ?!q.:resp_oom	c r\!qp \Q8r16o \Q8r24p s\!+q32o Y:b2	Van+nos ?!e( t\B8k0 \Q8r0	0 \Q8r8t ?t( u\!t32 \Q8u0q ) ?!t \Q8k8q \Q8k0q ) ?e( t\B8k8 \Q8r0t \Q8r8	0 ?t( u\!t32 \Q8u8q ) ?!t \Q8k0q \Q8k8q ) \Q8k16+\B8k16	1 \Q8j32\B8k16 +l1 ) Y:redis_aof_log	ad :resp_number	c\B8k16
+
+# LPOP (e=0) / RPOP (e=1), optional count
+5-rc_lpop'ab"c f\B8b0 ?O<f2>f3.:resp_bad_arity	c g\B8b24 h\B8b32 i:redis_find	Vag+ghd ?!i( ?Ef3.:resp_null_array	c .:resp_null	c ) j\!i88 ?D\B8j72	2.:resp_wrongtype	c k\!\B8j80	32 l\B8k16 ?!l.:resp_null	c m1 ?Ef3( n\B8b40 o\B8b48 pM8 q:resp_int	Van+nop ?O!qT\B8p0	63.:resp_bad_int	c m\B8p0 ?Gml ml n:resp_array_hdr	cm ?n.1 ) @m( p\i!e\B8k0\B8k8 q\!p32 r\B8q0 s\B8q8 ?!e( \Q8k0s ?s( t\!s32 \Q8t0	0 ) ?!s \Q8k8	0 ) ?e( \Q8k8r ?r( t\!r32 \Q8t8	0 ) ?!r \Q8k0	0 ) t\!+p32\B8q16 u:resp_bulk	tc ?u.1 Y:ra_free	dp\B8q24 \Q8k16-\B8k16	1 \Q8j32\B8k16 ) ?!\B8k16 Y:redis_remove	di 0
+
+4-rc_llen'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	2.:resp_wrongtype	c :resp_number	c\B8h32
+
+# Normalize signed Redis list index b against length a -> clamped [0..a] (or Max if out of range when c=1)
+3-rl_idx dTb63 ?d( e-0b ?>ea( ?c.수 .0 ) .-ae ) ?Gba( ?c.수 .a ) b
+
+4-rc_lrange'ab"c ?D\B8b0	4.:resp_bad_arity	c eM8 f\B8b40 g\B8b48 h:resp_int	Vaf+fge ?!h.:resp_bad_int	c i\B8e0 f\B8b56 g\B8b64 h:resp_int	Vaf+fge ?!h.:resp_bad_int	c j\B8e0 k\B8b24 l\B8b32 m:redis_find	Vak+kld ?!m.:resp_empty_array	c n\!m88 ?D\B8n72	2.:resp_wrongtype	c o\!\B8n80	32 p\B8o16 ?!p.:resp_empty_array	c ?Ti63( q-0i ?>qp i0 ?!>qp i-pq ) ?Tj63( q-0j ?>qp.:resp_empty_array	c j-pq ) ?Gjp j-p1 ?O>ijGip.:resp_empty_array	c q+-ji1 r:resp_array_hdr	cq ?r.1 s\B8o0 t0 W<ti( u\!s32 s\B8u8 +t1 ) @q( v\!s32 w\!+s32\B8v16 x:resp_bulk	wc ?x.1 s\B8v8 ) 0
+
+4-rc_lindex'ab"c ?D\B8b0	3.:resp_bad_arity	c eM8 f\B8b40 g\B8b48 h:resp_int	Vaf+fge ?!h.:resp_bad_int	c i\B8e0 j\B8b24 k\B8b32 l:redis_find	Vaj+jkd ?!l.:resp_null	c m\!l88 ?D\B8m72	2.:resp_wrongtype	c n\!\B8m80	32 o\B8n16 p:rl_idx	oi1 ?Ep수.:resp_null	c q\B8n0 @p( s\!q32 q\B8s8 ) r\!q32 s\!+q32\B8r16 :resp_bulk	sc
+
+4-rc_lset'ab"c ?D\B8b0	4.:resp_bad_arity	c eM8 f\B8b40 g\B8b48 h:resp_int	Vaf+fge ?!h.:resp_bad_int	c i\B8e0 j\B8b24 k\B8b32 l:redis_find	Vaj+jkd ?!l.:resp_err	\b"ERR no such key"c m\!l88 ?D\B8m72	2.:resp_wrongtype	c n\!\B8m80	32 o\B8n16 p:rl_idx	oi1 ?Ep수.:resp_err	\b"ERR index out of range"c q\B8n0 @p( s\!q32 q\B8s8 ) r\B8b56 s\B8b64 t+32s u:ra_alloc	dt ?!u.:resp_oom	c v\!ut w\!q32 x\B8w0 y\B8w8 \Q8v0x \Q8v8y \Q8v16s \Q8v24t z\!+u32s Y:b2	Var+rsz ?x( $26\!x32 \Q8$26	8u ) ?!x \Q8n0u ?y( $26\!y32 \Q8$26	0u ) ?!y \Q8n8u Y:ra_free	dq\B8w24 :resp_ok	c
+
+4-rc_ltrim'ab"c ?D\B8b0	4.:resp_bad_arity	c eM8 f\B8b40 g\B8b48 h:resp_int	Vaf+fge ?!h.:resp_bad_int	c i\B8e0 f\B8b56 g\B8b64 h:resp_int	Vaf+fge ?!h.:resp_bad_int	c j\B8e0 k\B8b24 l\B8b32 m:redis_find	Vak+kld ?!m.:resp_ok	c n\!m88 ?D\B8n72	2.:resp_wrongtype	c o\!\B8n80	32 p\B8o16 ?Ti63( q-0i ?>qp i0 ?!>qp i-pq ) ?Tj63( q-0j ?>qp( Y:redis_remove	dm .:resp_ok	c ) j-pq ) ?Gjp j-p1 ?O>ijGip( Y:redis_remove	dm .:resp_ok	c ) q\B8o0 r0 W<ri( s\!q32 t\B8s8 Y:ra_free	dq\B8s24 qt +r1 ) \Q8o0q ?q( s\!q32 \Q8s0	0 ) sq W<rj( t\!s32 s\B8t8 +r1 ) \Q8o8s t\!s32 u\B8t8 \Q8t8	0 Wu( v\!u32 w\B8v8 Y:ra_free	du\B8v24 uw ) \Q8o16+-ji1 \Q8n32\B8o16 :resp_ok	c
+
+4-rc_lrem'ab"c ?D\B8b0	4.:resp_bad_arity	c eM8 f\B8b40 g\B8b48 h:resp_int	Vaf+fge ?!h.:resp_bad_int	c i\B8e0 j\B8b24 k\B8b32 l:redis_find	Vaj+jkd ?!l.:resp_number	c0 m\!l88 ?D\B8m72	2.:resp_wrongtype	c n\!\B8m80	32 o\B8b56 p\B8b64 qVao+op rTi63 s\ir-0ii t0 u\ir\B8n8\B8n0 Wu( v\!u32 w\B8v0 x\B8v8 y\irwx z\!+u32\B8v16 ?:resp_eq	zq( ?w( $26\!w32 \Q8$26	8x ) ?!w \Q8n0x ?x( $26\!x32 \Q8$26	0w ) ?!x \Q8n8w Y:ra_free	du\B8v24 \Q8n16-\B8n16	1 \Q8m32\B8n16 +t1 ?AsEts' ) uy ) ?!\B8n16 Y:redis_remove	dl :resp_number	ct
+
+# ===================== SET (type = 3) =====================
+# Reuses Hash node layout (32 B + mlen, vlen=0).
+4-rc_sadd'ab"c ?<\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 gVae+ef h:redis_find	gd ?h( i\!h88 ?D\B8i72	3.:resp_wrongtype	c ) ?!h( h:redis_create_typed	gd3 ?!h.:resp_oom	c ) i0 j2 W<j\B8b0( k+8Sj4 l\B8bk m\B8b+k8 nVal+lm o:rh_find	hn ?!o( p:rh_set	n\b""hd ?Ep수.:resp_oom	c +i1 ) +j1 ) ?i Y:redis_aof_log	ad :resp_number	ci
+
+4-rc_srem'ab"c ?<\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	3.:resp_wrongtype	c i0 j2 W<j\B8b0( k+8Sj4 l\B8bk m\B8b+k8 n:rh_del	Val+lmgd +in +j1 ) ?!\B8h32 Y:redis_remove	dg :resp_number	ci
+
+4-rc_smembers'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_empty_array	c h\!g88 ?D\B8h72	3.:resp_wrongtype	c i:resp_array_hdr	c\B8h32 ?i.1 j\B8h80 Wj( k\!j32 l\!+j32\B8k16 m:resp_bulk	lc ?m.1 j\B8k0 ) 0
+
+4-rc_sismember'ab"c ?D\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	3.:resp_wrongtype	c i\B8b40 j\B8b48 k:rh_find	gVai+ij :resp_number	c!!k
+
+4-rc_smismember'ab"c ?<\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?g( h\!g88 ?D\B8h72	3.:resp_wrongtype	c ) h-\B8b0	2 i:resp_array_hdr	ch ?i.1 j2 W<j\B8b0( k+8Sj4 l\B8bk m\B8b+k8 n0 ?g n!!:rh_find	gVal+lm o:resp_number	cn ?o.1 +j1 ) 0
+
+4-rc_scard'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	3.:resp_wrongtype	c :resp_number	c\B8h32
+
+4-rc_spop'ab"c e\B8b0 ?O<e2>e3.:resp_bad_arity	c f\B8b24 g\B8b32 h:redis_find	Vaf+fgd ?!h( ?Ee3.:resp_empty_array	c .:resp_null	c ) i\!h88 ?D\B8i72	3.:resp_wrongtype	c j\B8i32 ?!j( ?Ee3.:resp_empty_array	c .:resp_null	c ) k1 ?Ee3( l\B8b40 m\B8b48 nM8 o:resp_int	Val+lmn ?O!oT\B8n0	63.:resp_bad_int	c k\B8n0 ?Gkj kj l:resp_array_hdr	ck ?l.1 ) @k( m\B8i80 n\!m32 \Q8i80\B8n0 \Q8i32-\B8i32	1 o\!+m32\B8n16 p:resp_bulk	oc ?p.1 Y:ra_free	dm\B8n8 ) ?!\B8i32 Y:redis_remove	dh 0
+
+# Set algebra: e=0 SUNION, e=1 SINTER, e=2 SDIFF
+5-rc_setop'ab"c ?<\B8b0	2.:resp_bad_arity	c f\B8b0 g1 W<gf( h+8Sg4 i:redis_find	Va\B8bh+\B8bh\B8b+h8d ?i( j\!i88 ?D\B8j72	3.:resp_wrongtype	c ) +g1 ) h:ra_alloc	d88 ?!h.:resp_oom	c i\!h88 \Q8i32	0 \Q8i72	3 \Q8i80	0 ?Ee0( j1 W<jf( k+8Sj4 l:redis_find	Va\B8bk+\B8bk\B8b+k8d ?l( m\!l88 n\B8m80 Wn( o\!n32 p\!+n32\B8o16 ?!:rh_find	hp( Y:rh_set	p\b""hd ) n\B8o0 ) ) +j1 ) ) ?De0( j:redis_find	Va\B8b24+\B8b24\B8b32d ?j( k\!j88 l\B8k80 Wl( m\!l32 n\!+l32\B8m16 o1 p2 W<pf( q+8Sp4 r:redis_find	Va\B8bq+\B8bq\B8b+q8d s0 ?r s!!:rh_find	rn ?AEe1!s( o0 ' ) ?AEe2s( o0 ' ) +p1 ) ?o Y:rh_set	n\b""hd l\B8m0 ) ) ) j:resp_array_hdr	c\B8i32 ?j( Y:redis_free_aux	dh Y:ra_free	dh88 .1 ) k\B8i80 Wk( l\!k32 m\!+k32\B8l16 n:resp_bulk	mc ?n( Y:redis_free_aux	dh Y:ra_free	dh88 .1 ) k\B8l0 ) Y:redis_free_aux	dh Y:ra_free	dh88 0
+
+# ===================== SORTED SET / ZSET (type = 4) =====================
+# ZSet hdr (32 B): 0:head, 8:tail, 16:len. Node (40 B + mlen): 0:prev, 8:next, 16:score, 24:mlen, 32:alloc_sz, 40:member
+# Compare (score1, mem1) vs (score2, mem2): returns 0 if <, 1 if ==, 2 if >
+4-rz_cmp'bd ?\F<ac.0 ?\F>ac.2 :resp_cmp	bd
+
+# Find member b in zset header a (32B ptr); returns node ptr or 0.
+2-rz_find'b c\!a32 d\B8c0 Wd( e\!d40 f\B8e24 ?EfZb( g\!+d40f ?:pb	gb.d ) d\B8e8 ) 0
+
+# Unlink node b from zset header a (does not free node).
+2-rz_unlink c\!a32 d\!b40 e\B8d0 f\B8d8 ?e( g\!e40 \Q8g8f ) ?!e \Q8c0f ?f( g\!f40 \Q8g0e ) ?!f \Q8c8e \Q8c16-\B8c16	1 0
+
+# Insert node b (with score & member already populated) in sorted order into zset header a.
+2-rz_insert c\!a32 d\!b40 e\B8d16 f\!+b40\B8d24 g\B8c0 Wg( h\!g40 i\!+g40\B8h24 j:rz_cmp	ef\B8h16i ?Ej0' g\B8h8 ) ?g( h\!g40 i\B8h0 \Q8d0i \Q8d8g \Q8h0b ?i( j\!i40 \Q8j8b ) ?!i \Q8c0b ) ?!g( h\B8c8 \Q8d0h \Q8d8	0 ?h( i\!h40 \Q8i8b ) ?!h \Q8c0b \Q8c8b ) \Q8c16+\B8c16	1 0
+
+# ZADD key [NX|XX] [GT|LT] [CH] score member [score member ...]
+4-rc_zadd'ab"c e\B8b0 ?<e4.:resp_bad_arity	c f\B8b24 g\B8b32 hVaf+fg i2 j0 W<ie( k+8Si4 l\B8bk m\B8b+k8 nVal+lm ?:resp_word	n\b"nx"( |j1 +i1 ` ) ?:resp_word	n\b"xx"( |j2 +i1 ` ) ?:resp_word	n\b"gt"( |j4 +i1 ` ) ?:resp_word	n\b"lt"( |j8 +i1 ` ) ?:resp_word	n\b"ch"( |j16 +i1 ` ) ' ) ?O<-ei2&-ei1.:resp_bad_syntax	c ?E&j3	3.:resp_err	\b"ERR XX and NX options at the same time are not compatible"c k:redis_find	hd ?k( l\!k88 ?D\B8l72	4.:resp_wrongtype	c ) ?!k( k:redis_create_typed	hd4 ?!k.:resp_oom	c ) l\!k88 m\B8l80 n0 oM8 W<ie( p+8Si4 q\B8bp r\B8b+p8 s:resp_f64_parse	Vaq+qro ?!s.:resp_bad_float	c t\B8o0 u\B8b+p16 v\B8b+p24 wVau+uv x:rz_find	mw ?x( ?&j1( +i2 ` ) y\!x40 z\B8y16 ?A&j4!\F>tz( +i2 ` ) ?A&j8!\F<tz( +i2 ` ) ?!\F=tz( Y:rz_unlink	mx \Q8y16t Y:rz_insert	mx ?&j16 +n1 ) +i2 ` ) ?&j2( +i2 ` ) y+40v z:ra_alloc	dy ?!z.:resp_oom	c $26\!zy \Q8$26	16t \Q8$26	24v \Q8$26	32y $27\!+z40v Y:b2	w$27 Y:rz_insert	mz \Q8l32+\B8l32	1 +n1 +i2 ) ?!\B8l32 Y:redis_remove	dk Y:redis_aof_log	ad :resp_number	cn
+
+4-rc_zrem'ab"c ?<\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	4.:resp_wrongtype	c i\B8h80 j0 k2 W<k\B8b0( l+8Sk4 m\B8bl n\B8b+l8 o:rz_find	iVam+mn ?o( p\!o40 Y:rz_unlink	io Y:ra_free	do\B8p32 \Q8h32-\B8h32	1 +j1 ) +k1 ) ?!\B8h32 Y:redis_remove	dg :resp_number	cj
+
+4-rc_zscore'ab"c ?D\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_null	c h\!g88 ?D\B8h72	4.:resp_wrongtype	c i\B8b40 j\B8b48 k:rz_find	\B8h80Vai+ij ?!k.:resp_null	c l\!k40 mM64 n:resp_f64_fmt	m\B8l16 :resp_bulk	Vm0nc
+
+4-rc_zcard'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	4.:resp_wrongtype	c :resp_number	c\B8h32
+
+# ZRANK (e=0) / ZREVRANK (e=1)
+5-rc_zrank'ab"c ?D\B8b0	3.:resp_bad_arity	c f\B8b24 g\B8b32 h:redis_find	Vaf+fgd ?!h.:resp_null	c i\!h88 ?D\B8i72	4.:resp_wrongtype	c j\!\B8i80	32 k\B8b40 l\B8b48 mVak+kl n\i!e\B8j0\B8j8 o0 Wn( p\!n40 q\B8p24 ?Eql( r\!+n40q ?:pb	rm.:resp_number	co ) n\i!e\B8p8\B8p0 +o1 ) :resp_null	c
+
+# ZRANGE (e=0) / ZREVRANGE (e=1) [WITHSCORES] [REV]
+5-rc_zrange'ab"c f\B8b0 ?<f4.:resp_bad_arity	c gM8 h\B8b40 i\B8b48 j:resp_int	Vah+hig ?!j.:resp_bad_int	c k\B8g0 h\B8b56 i\B8b64 j:resp_int	Vah+hig ?!j.:resp_bad_int	c l\B8g0 m0 n4 W<nf( o+8Sn4 p\B8bo q\B8b+o8 rVap+pq ?:resp_word	r\b"withscores"( |m1 +n1 ` ) ?:resp_word	r\b"rev"( e1 +n1 ` ) .:resp_bad_syntax	c ) n\B8b24 o\B8b32 p:redis_find	Van+nod ?!p.:resp_empty_array	c q\!p88 ?D\B8q72	4.:resp_wrongtype	c r\!\B8q80	32 s\B8r16 ?!s.:resp_empty_array	c ?Tk63( t-0k ?>ts k0 ?!>ts k-st ) ?Tl63( t-0l ?>ts.:resp_empty_array	c l-st ) ?Gls l-s1 ?O>klGks.:resp_empty_array	c t+-lk1 u:resp_array_hdr	c\i&m1*t2t ?u.1 v\i!e\B8r0\B8r8 w0 W<wk( x\!v40 v\i!e\B8x8\B8x0 +w1 ) xM64 @t( z\!v40 $26\!+v40\B8z24 $27:resp_bulk	$26c ?$27.1 ?&m1( $28:resp_f64_fmt	x\B8z16 $27:resp_bulk	Vx0$28c ?$27.1 ) v\i!e\B8z8\B8z0 ) 0
+
+# Parse ZSet score bound (supports "(score" exclusive, "-inf", "+inf"); returns 1 ok, writes score at b[0], excl flag at b[8].
+2-rz_bound'a"b ?!Za.0 c0 d0 ?EBa0	40( c1 d1 ) e\vad f:resp_f64_parse	eb ?!f.0 \Q8b8c 1
+
+# ZRANGEBYSCORE (e=0) / ZCOUNT (e=1)
+5-rc_zbyscore'ab"c f\B8b0 ?<f4.:resp_bad_arity	c gM16 hM16 i\B8b40 j\B8b48 k:rz_bound	Vai+ijg ?!k.:resp_bad_float	c i\B8b56 j\B8b64 k:rz_bound	Vai+ijh ?!k.:resp_bad_float	c l0 ?A!e>f4( i\B8b72 j\B8b80 ?:resp_word	Vai+ij\b"withscores"( l1 ) ) i\B8b24 j\B8b32 k:redis_find	Vai+ijd ?!k( ?e.:resp_number	c0 .:resp_empty_array	c ) m\!k88 ?D\B8m72	4.:resp_wrongtype	c n\!\B8m80	32 o\B8g0 p\B8g8 q\B8h0 r\B8h8 s0 t\B8n0 Wt( u\!t40 v\B8u16 x\ip\F>vo!\F<vo y\ir\F<vq!\F>vq ?Axy +s1 t\B8u8 ) ?e.:resp_number	cs u:resp_array_hdr	c\il*s2s ?u.1 vM64 t\B8n0 Wt( w\!t40 x\B8w16 y\ip\F>xo!\F<xo z\ir\F<xq!\F>xq ?Ayz( $26\!+t40\B8w24 $27:resp_bulk	$26c ?$27.1 ?l( $28:resp_f64_fmt	vx $27:resp_bulk	Vv0$28c ?$27.1 ) ) t\B8w8 ) 0
+
+4-rc_zincrby'ab"c ?D\B8b0	4.:resp_bad_arity	c eM8 f\B8b40 g\B8b48 h:resp_f64_parse	Vaf+fge ?!h.:resp_bad_float	c i\B8e0 j\B8b24 k\B8b32 lVaj+jk m:redis_find	ld ?m( n\!m88 ?D\B8n72	4.:resp_wrongtype	c ) ?!m( m:redis_create_typed	ld4 ?!m.:resp_oom	c ) n\!m88 o\B8n80 p\B8b56 q\B8b64 rVap+pq s:rz_find	or ti ?s( u\!s40 t\F+\B8u16i Y:rz_unlink	os \Q8u16t Y:rz_insert	os ) ?!s( u+40q v:ra_alloc	du ?!v.:resp_oom	c w\!vu \Q8w16t \Q8w24q \Q8w32u x\!+v40q Y:b2	rx Y:rz_insert	ov \Q8n32+\B8n32	1 ) uM64 v:resp_f64_fmt	ut :resp_bulk	Vu0vc
+
+# ZPOPMIN (e=0) / ZPOPMAX (e=1) [count]
+5-rc_zpop'ab"c f\B8b0 ?O<f2>f3.:resp_bad_arity	c g1 ?Ef3( h\B8b40 i\B8b48 jM8 k:resp_int	Vah+hij ?O!kT\B8j0	63.:resp_bad_int	c g\B8j0 ) h\B8b24 i\B8b32 j:redis_find	Vah+hid ?!j.:resp_empty_array	c k\!j88 ?D\B8k72	4.:resp_wrongtype	c l\!\B8k80	32 m\B8l16 ?Ggm gm ?!g.:resp_empty_array	c n:resp_array_hdr	c*g2 ?n.1 oM64 @g( q\i!e\B8l0\B8l8 r\!q40 s\!+q40\B8r24 t:resp_bulk	sc ?t.1 u:resp_f64_fmt	o\B8r16 t:resp_bulk	Vo0uc ?t.1 Y:rz_unlink	\B8k80q Y:ra_free	dq\B8r32 \Q8k32-\B8k32	1 ) ?!\B8k32 Y:redis_remove	dj 0

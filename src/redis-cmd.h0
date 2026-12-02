@@ -1,0 +1,124 @@
+# Full Redis Command Dispatcher: Strings, Keys/Expiry, Server, Transactions, Pub/Sub, AOF.
+
+# Append raw RESP2 frame to AOF file if enabled and not currently replaying.
+2-redis_aof_log'a c\!b256 d\B8c104 ?O!d\B8c112.0 Y:f1	-d1a 0
+
+# Helper: emit string value of entry b (or null if 0, WRONGTYPE if non-string).
+2-rc_get_str"a ?!b.:resp_null	a c\!b88 ?D\B8c72	0.:resp_wrongtype	a d\!+b+88\B8c24\B8c32 :resp_bulk	da
+
+# ===================== STRINGS =====================
+4-rc_set'ab"c e\B8b24 f\B8b32 gVae+ef h:redis_find	gd iM16 j\!d256 k\B8j8 ?G\B8b0	4( k:redis_expiry_clock	d ?Ek수.1 l0 ?h( m\!h88 l\B8m40 ) m:rc_set_opts	abikl ?m.:rc_opt_err	cm ) l\B8i0 n|AE&l3	1!hAE&l3	2!!h ?!&l3 n1 ?&l4( ?h( o\!h88 ?D\B8o72	0.:resp_wrongtype	c ) o:rc_get_str	ch ?o.1 ) ?!n( ?&l4.0 .:resp_null	c ) o\B8i8 ?AoLok( ?h Y:redis_remove	dh ) ?O!o>ok( p\B8b40 q\B8b48 r:redis_store	gVap+pqdho ?Er2.:resp_oom	c ?r.1 ) Y:redis_aof_log	ad ?&l4.0 :resp_ok	c
+
+2-rc_opt_err"a ?Eb2.:resp_bad_int	a ?Eb3.:resp_bad_time	a :resp_bad_syntax	a
+1-rc_opt_code'a ?:resp_word	a\b"nx".1 ?:resp_word	a\b"xx".2 ?:resp_word	a\b"get".3 ?:resp_word	a\b"keepttl".4 ?:resp_word	a\b"ex".5 ?:resp_word	a\b"px".6 ?:resp_word	a\b"exat".7 ?:resp_word	a\b"pxat".8 ?:resp_word	a\b"gt".9 ?:resp_word	a\b"lt".10 0
+
+5-rc_set_opts'ab"c f3 g0 h0 W<f\B8b0( i+8Sf4 j\B8bi k\B8b+i8 l:rc_opt_code	Vaj+jk ?O!l>l8.1 ?Ll2( ?&g3.1 |gl +f1 ` ) ?El3( ?&g4.1 |g4 +f1 ` ) ?&g8.1 |g8 ?El4( he +f1 ` ) +f1 ?Gf\B8b0.1 i+8Sf4 j\B8bi k\B8b+i8 mM8 n:resp_int	Vaj+jkm ?!n.2 o\B8m0 p\i&l1	1000	1 ?O!o>o/9223372036854775807p.3 h*op ?Ll6( ?>h-9223372036854775807d.3 +hd ) +f1 ) \Q8c0g \Q8c8h 0
+
+# SETNX key val
+4-rc_setnx'ab"c ?D\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 gVae+ef h:redis_find	gd ?h.:resp_number	c0 i\B8b40 j\B8b48 k:redis_store	gVai+ijd0	0 ?Ek2.:resp_oom	c ?k.1 Y:redis_aof_log	ad :resp_number	c1
+
+# SETEX (e=1000) / PSETEX (e=1) key ttl val
+5-rc_setex'ab"c ?D\B8b0	4.:resp_bad_arity	c f\B8b40 g\B8b48 hM8 i:resp_int	Vaf+fgh ?!i.:resp_bad_int	c j\B8h0 ?O!jTj63.:resp_bad_time	c k:redis_expiry_clock	d ?Ek수.1 ?>j/9223372036854775807e.:resp_bad_time	c l*je ?>l-9223372036854775807k.:resp_bad_time	c +lk m\B8b24 n\B8b32 oVam+mn p:redis_find	od q\B8b56 r\B8b64 s:redis_store	oVaq+qrdpl ?Es2.:resp_oom	c ?s.1 Y:redis_aof_log	ad :resp_ok	c
+
+# GETDEL key
+4-rc_getdel'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_null	c h\!g88 ?D\B8h72	0.:resp_wrongtype	c i\!+g+88\B8h24\B8h32 j:resp_bulk	ic ?j.1 Y:redis_remove	dg Y:redis_aof_log	ad 0
+
+# GETSET key val
+4-rc_getset'ab"c ?D\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 gVae+ef h:redis_find	gd ?h( i\!h88 ?D\B8i72	0.:resp_wrongtype	c ) i:rc_get_str	ch ?i.1 j\B8b40 k\B8b48 l:redis_store	gVaj+jkdh0 ?El2.:resp_oom	c ?l.1 Y:redis_aof_log	ad 0
+
+# MGET key [key ...]
+4-rc_mget'ab"c ?<\B8b0	2.:resp_bad_arity	c e-\B8b0	1 f:resp_array_hdr	ce ?f.1 g1 W<g\B8b0( h+8Sg4 i\B8bh j\B8b+h8 k:redis_find	Vai+ijd ?!k( l:resp_null	c ?l.1 +g1 ` ) l\!k88 ?D\B8l72	0( m:resp_null	c ?m.1 +g1 ` ) m\!+k+88\B8l24\B8l32 n:resp_bulk	mc ?n.1 +g1 ) 0
+
+# MSET (e=0) / MSETNX (e=1)
+5-rc_mset'ab"c f\B8b0 ?O<f3!&f1.:resp_bad_arity	c ?e( g1 W<gf( h+8Sg4 i\B8bh j\B8b+h8 ?:redis_find	Vai+ijd.:resp_number	c0 +g2 ) ) g1 W<gf( h+8Sg4 i\B8bh j\B8b+h8 kVai+ij l:redis_find	kd m\B8b+h16 n\B8b+h24 o:redis_store	kVam+mndl0 ?Eo2.:resp_oom	c ?o.1 +g2 ) Y:redis_aof_log	ad ?e.:resp_number	c1 :resp_ok	c
+
+# INCR / DECR / INCRBY / DECRBY (e = delta if f=0; if f=1 read delta from arg 2 with sign e: 0=+, 1=-)
+6-rc_incrby'ab"c g\i!f2	3 ?D\B8b0g.:resp_bad_arity	c hM8 ie ?f( j\B8b40 k\B8b48 l:resp_int	Vaj+jkh ?!l.:resp_bad_int	c i\B8h0 ?e i-0i ) j\B8b24 k\B8b32 lVaj+jk m:redis_find	ld n0 o0 ?m( p\!m88 ?D\B8p72	0.:resp_wrongtype	c o\B8p40 q\!+m+88\B8p24\B8p32 r:resp_int	qh ?!r.:resp_bad_int	c n\B8h0 ) p+ni qM24 r:resp_decimal	qp s:redis_store	lVq0rdmo ?Es2.:resp_oom	c ?s.1 Y:redis_aof_log	ad :resp_number	cp
+
+# INCRBYFLOAT key delta
+4-rc_incrbyfloat'ab"c ?D\B8b0	3.:resp_bad_arity	c eM8 f\B8b40 g\B8b48 h:resp_f64_parse	Vaf+fge ?!h.:resp_bad_float	c i\B8e0 j\B8b24 k\B8b32 lVaj+jk m:redis_find	ld n0 o0 ?m( p\!m88 ?D\B8p72	0.:resp_wrongtype	c o\B8p40 q\!+m+88\B8p24\B8p32 r:resp_f64_parse	qe ?!r.:resp_bad_float	c n\B8e0 ) p\F+ni qM64 r:resp_f64_fmt	qp s:redis_store	lVq0rdmo ?Es2.:resp_oom	c ?s.1 Y:redis_aof_log	ad :resp_bulk	Vq0rc
+
+# APPEND key val
+4-rc_append'ab"c ?D\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 gVae+ef h\B8b40 i\B8b48 jVah+hi k:redis_find	gd ?!k( l:redis_store	gjd0	0 ?El2.:resp_oom	c ?l.1 Y:redis_aof_log	ad .:resp_number	ci ) l\!k88 ?D\B8l72	0.:resp_wrongtype	c m\B8l32 n+mi o:ra_alloc	dn ?!o.:resp_oom	c p\!on q\!+k+88\B8l24m Kpm	2 Y:b2	qr Y:b2	js r:redis_store	gpdk\B8l40 Y:ra_free	don ?Er2.:resp_oom	c ?r.1 Y:redis_aof_log	ad :resp_number	cn
+
+# STRLEN key
+4-rc_strlen'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?D\B8h72	0.:resp_wrongtype	c :resp_number	c\B8h32
+
+# GETRANGE key start end
+4-rc_getrange'ab"c ?D\B8b0	4.:resp_bad_arity	c eM8 f\B8b40 g\B8b48 h:resp_int	Vaf+fge ?!h.:resp_bad_int	c i\B8e0 f\B8b56 g\B8b64 h:resp_int	Vaf+fge ?!h.:resp_bad_int	c j\B8e0 k\B8b24 l\B8b32 m:redis_find	Vak+kld ?!m.:resp_bulk	\b""c n\!m88 ?D\B8n72	0.:resp_wrongtype	c o\B8n32 ?!o.:resp_bulk	\b""c ?Ti63( p-0i ?>po i0 ?!>po i-op ) ?Tj63( p-0j ?>po.:resp_bulk	\b""c j-op ) ?Gjo j-o1 ?O>ijGio.:resp_bulk	\b""c p\!+m+88\B8n24o :resp_bulk	Vpi+j1c
+
+# SETRANGE key offset val
+4-rc_setrange'ab"c ?D\B8b0	4.:resp_bad_arity	c eM8 f\B8b40 g\B8b48 h:resp_int	Vaf+fge ?O!hT\B8e0	63.:resp_bad_int	c i\B8e0 ?>i16777216.:resp_err	\b"ERR string exceeds maximum allowed size"c j\B8b24 k\B8b32 lVaj+jk m\B8b56 n\B8b64 oVam+mn p:redis_find	ld q0 r0 ?p( s\!p88 ?D\B8s72	0.:resp_wrongtype	c q\B8s32 r\B8s40 ) ?!n.:resp_number	cq s+in t\i>sqsq u:ra_alloc	dt ?!u.:resp_oom	c v\!ut "v0 ?p( w\!p88 x\!+p+88\B8w24q Y:b2	xv ) Kvi	1 Y:b2	ox w:redis_store	lvdpr Y:ra_free	dut ?Ew2.:resp_oom	c ?w.1 Y:redis_aof_log	ad :resp_number	ct
+
+# ===================== KEYS & EXPIRY =====================
+# DEL / UNLINK key [key ...]
+4-rc_del'ab"c ?<\B8b0	2.:resp_bad_arity	c e0 f1 W<f\B8b0( g+8Sf4 h\B8bg i\B8b+g8 j:redis_find	Vah+hid ?j( Y:redis_remove	dj +e1 ) +f1 ) ?e Y:redis_aof_log	ad :resp_number	ce
+
+# EXISTS key [key ...]
+4-rc_exists'ab"c ?<\B8b0	2.:resp_bad_arity	c e0 f1 W<f\B8b0( g+8Sf4 h\B8bg i\B8b+g8 ?:redis_find	Vah+hid +e1 +f1 ) :resp_number	ce
+
+# TYPE key
+4-rc_type'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_simple	\b"none"c h\!g88 i\B8h72 ?Ei0.:resp_simple	\b"string"c ?Ei1.:resp_simple	\b"hash"c ?Ei2.:resp_simple	\b"list"c ?Ei3.:resp_simple	\b"set"c :resp_simple	\b"zset"c
+
+# KEYS pattern
+4-rc_keys'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 gVae+ef h\!d256 i\B8h0 j\!i32800 k\B8h8 l0 @4096( n\B8j+32Sm3 Wn( o\!n88 p\B8o0 q\B8o40 ?AqLqk( Y:redis_remove	dn np ` ) r\!+n88\B8o24 ?:resp_glob	gr +l1 np ) ) m:resp_array_hdr	cl ?m.1 @4096( o\B8j+32Sn3 Wo( p\!o88 q\B8p0 r\!+o88\B8p24 ?:resp_glob	gr( s:resp_bulk	rc ?s.1 ) oq ) ) 0
+
+# SCAN cursor [MATCH pat] [COUNT n]
+4-rc_scan'ab"c ?<\B8b0	2.:resp_bad_arity	c eM8 f\B8b24 g\B8b32 h:resp_int	Vaf+fge ?O!hT\B8e0	63.:resp_bad_int	c i\B8e0 j0 k0 l10 m2 W<m\B8b0( n+8Sm4 o\B8bn p\B8b+n8 qVao+op ?:resp_word	q\b"match"( +m1 ?Gm\B8b0.:resp_bad_syntax	c n+8Sm4 j\B8bn k\B8b+n8 +m1 ` ) ?:resp_word	q\b"count"( +m1 ?Gm\B8b0.:resp_bad_syntax	c n+8Sm4 o\B8bn p\B8b+n8 r:resp_int	Vao+ope ?O!r!\B8e0.:resp_bad_int	c l\B8e0 +m1 ` ) .:resp_bad_syntax	c ) n:resp_array_hdr	c2 ?n.1 o\!d256 p\!\B8o0	32800 q0 ri W<r4096( s\B8p+32Sr3 Ws( t\!s88 u\B8t0 v\B8t40 ?AvLv\B8o8( Y:redis_remove	ds su ` ) ?k( w\!+s88\B8t24 ?:resp_glob	Vaj+jkw +q1 ) ?!k +q1 su ) +r1 ?Gql' ) s\i<r4096r0 tM24 u:fn	ts v:resp_bulk	Vt0uc ?v.1 v:resp_array_hdr	cq ?v.1 wi W<wr( x\B8p+32Sw3 Wx( y\!x88 z\B8y0 $26\!+x88\B8y24 ?k( ?:resp_glob	Vaj+jk$26( $27:resp_bulk	$26c ?$27.1 ) ) ?!k( $27:resp_bulk	$26c ?$27.1 ) xz ) +w1 ) 0
+
+# RENAME (e=0) / RENAMENX (e=1) old new
+5-rc_rename'ab"c ?D\B8b0	3.:resp_bad_arity	c f\B8b24 g\B8b32 hVaf+fg i\B8b40 j\B8b48 kVai+ij l:redis_find	hd ?!l.:resp_err	\b"ERR no such key"c ?:resp_eq	hk( ?e.:resp_number	c0 .:resp_ok	c ) m:redis_find	kd ?Aem.:resp_number	c0 ?m Y:redis_remove	dm n\!l88 o\B8n72 p\B8n40 ?Eo0( q\!+l+88\B8n24\B8n32 r:redis_store	kqd0p ?Er2.:resp_oom	c ?r.1 Y:redis_remove	dl Y:redis_aof_log	ad ?e.:resp_number	c1 .:resp_ok	c ) q:redis_create_typed	kdo ?!q.:resp_oom	c r\!q88 \Q8r32\B8n32 \Q8r80\B8n80 \Q8n80	0 Y:redis_deadline	dqp Y:redis_remove	dl Y:redis_aof_log	ad ?e.:resp_number	c1 :resp_ok	c
+
+# EXPIRE / PEXPIRE / EXPIREAT / PEXPIREAT (e=scale 1000 or 1, f=is_abs 0 or 1)
+6-rc_expire'ab"c ?O<\B8b0	3>\B8b0	4.:resp_bad_arity	c g\B8b40 h\B8b48 iM8 j:resp_int	Vag+ghi ?!j.:resp_bad_int	c k\B8i0 lTk63 m\il-0kk ?>m/\il9223372036854775808	9223372036854775807e.:resp_bad_time	c n:redis_expiry_clock	d ?En수.1 o0 ?!l( o*me ?>o-9223372036854775807\if0n.:resp_bad_time	c ) ?!f +on p0 ?E\B8b0	4( q\B8b56 r\B8b64 p:rc_opt_code	Vaq+qr ?!OOOEp1Ep2Ep9Ep10.:resp_bad_syntax	c ) q\B8b24 r\B8b32 s:redis_find	Vaq+qrd ?!s.:resp_number	c0 t\!s88 u\B8t40 ?OOOAEp1uAEp2!uAEp9O!uLouAEp10AuGou.:resp_number	c0 ?Lon Y:redis_remove	ds ?>on Y:redis_deadline	dso Y:redis_aof_log	ad :resp_number	c1
+
+# TTL (e=1) / PTTL (e=0)
+5-rc_ttl'ab"c ?D\B8b0	2.:resp_bad_arity	c f\B8b24 g\B8b32 h:redis_find	Vaf+fgd ?!h.:resp_number	c18446744073709551614 i\!h88 j\B8i40 ?!j.:resp_number	c수 k\!d256 l-j\B8k8 :resp_number	c\ie/+l500	1000l
+
+# PERSIST key
+4-rc_persist'ab"c ?D\B8b0	2.:resp_bad_arity	c e\B8b24 f\B8b32 g:redis_find	Vae+efd ?!g.:resp_number	c0 h\!g88 ?!\B8h40.:resp_number	c0 Y:redis_deadline	dg0 Y:redis_aof_log	ad :resp_number	c1
+
+# ===================== SERVER & CONNECTION =====================
+4-rc_select'ab"c ?D\B8b0	2.:resp_bad_arity	c eM8 f\B8b24 g\B8b32 h:resp_int	Vaf+fge ?O!hG\B8e0	16.:resp_err	\b"ERR DB index is out of range"c i\B8e0 \Q8c64i j\!d256 \Q8j0+\B8j88*i32800 :resp_ok	c
+
+4-rc_dbsize'ab"c ?D\B8b0	1.:resp_bad_arity	c e\!d256 f\!\B8e0	32 :resp_number	c\B8f16
+
+4-rc_flushdb'ab"c e\!d256 Y:redis_flush_db	d\B8e0 Y:redis_aof_log	ad :resp_ok	c
+
+4-rc_flushall'ab"c e\!d256 f\B8e88 @16( Y:redis_flush_db	d+f*g32800 ) Y:redis_aof_log	ad :resp_ok	c
+
+4-rc_time'ab"c e:redis_expiry_clock	d ?Ee수.1 f:resp_array_hdr	c2 ?f.1 gM24 h:fn	g/e1000 i:resp_bulk	Vg0hc ?i.1 h:fn	g*%e1000	1000 :resp_bulk	Vg0hc
+
+4-rc_info'ab"c e\!d256 f\!\B8e0	32 gM512 h0 i\b"# Server\r\nredis_version:7.2.0-h0\r\n# Keyspace\r\ndb0:keys=" Kgh	1 Y:b2	ik hZi j0 Kgh	1 j:fn	l\B8f16 +hj Kgh	1 Y:b2	\b"\r\n# Stats\r\ntotal_commands_processed:"l +h35 j0 Kgh	1 j:fn	l\B8e144 +hj Kgh	1 Y:b2	\b"\r\n# Memory\r\nused_memory:"l +h24 j0 Kgh	1 j:fn	l\B8e48 +hj Kgh	1 Y:b2	\b"\r\n"l +h2 :resp_bulk	Vg0hc
+
+# ===================== PUB/SUB =====================
+# PubSub node (32 B + clen): 0:next, 8:peer_ptr, 16:clen, 24:alloc_sz, 32:channel
+2-rps_unsub_peer c\!a256 d\B8c136 e0 Wd( f\!d32 g\B8f0 ?E\B8f8b( ?e( h\!e32 \Q8h0g ) ?!e \Q8c136g Y:ra_free	ad\B8f24 dg ` ) ed dg ) 0
+
+4-rc_subscribe'ab"c ?<\B8b0	2.:resp_bad_arity	c e\!d256 f\B8e120 g1 W<g\B8b0( h+8Sg4 i\B8bh j\B8b+h8 kVai+ij l0 m\B8e136 Wm( n\!m32 ?AE\B8n8fE\B8n16j( o\!+m32j ?:pb	ok( l1 ' ) ) m\B8n0 ) ?!l( m+32j n:ra_alloc	dm ?!n.:resp_oom	c o\!nm \Q8o0\B8e136 \Q8o8f \Q8o16j \Q8o24m p\!+n32j Y:b2	kp \Q8e136n \Q8c120+\B8c120	1 ) m:resp_array_hdr	c3 ?m.1 m:resp_bulk	\b"subscribe"c ?m.1 m:resp_bulk	kc ?m.1 m:resp_number	c\B8c120 ?m.1 +g1 ) 0
+
+4-rc_unsubscribe'ab"c e\!d256 f\B8e120 ?E\B8b0	1( Y:rps_unsub_peer	df \Q8c120	0 g:resp_array_hdr	c3 ?g.1 g:resp_bulk	\b"unsubscribe"c ?g.1 g:resp_null	c ?g.1 .:resp_number	c0 ) g1 W<g\B8b0( h+8Sg4 i\B8bh j\B8b+h8 kVai+ij l\B8e136 m0 Wl( n\!l32 o\B8n0 ?AE\B8n8fE\B8n16j( p\!+l32j ?:pb	pk( ?m( q\!m32 \Q8q0o ) ?!m \Q8e136o Y:ra_free	dl\B8n24 ?\B8c120 \Q8c120-\B8c120	1 ' ) ) ml lo ) l:resp_array_hdr	c3 ?l.1 l:resp_bulk	\b"unsubscribe"c ?l.1 l:resp_bulk	kc ?l.1 l:resp_number	c\B8c120 ?l.1 +g1 ) 0
+
+4-rc_publish'ab"c ?D\B8b0	3.:resp_bad_arity	c e\B8b24 f\B8b32 gVae+ef h\B8b40 i\B8b48 jVah+hi k\!d256 l0 m\B8k136 Wm( n\!m32 ?E\B8n16f( o\!+m32f ?:pb	og( p\!\B8n8	128 q:resp_array_hdr	p3 ?!q( q:resp_bulk	\b"message"p ?!q( q:resp_bulk	gp ?!q( Y:resp_bulk	jp ) ) ) +l1 ) ) m\B8n0 ) :resp_number	cl
+
+# ===================== TRANSACTIONS (MULTI/EXEC/DISCARD) =====================
+1-rtx_clear"a b\B8a88 ?b Y:m1	\B8a80b \Q8a72	0 \Q8a80	0 \Q8a88	0 \Q8a96	0 \Q8a104	0 0
+
+2-rtx_queue'a"b c\B8b96 d+cZa e:resp_buffer	b80d ?!e.1 f\!+ecZa Y:b2	af \Q8b96d \Q8b104+\B8b104	1 :resp_simple	\b"QUEUED"b
+
+2-rc_exec"a c\B8a72 ?!&c1.:resp_err	\b"ERR EXEC without MULTI"a ?&c2( Y:rtx_clear	a .:resp_err	\b"EXECABORT Transaction discarded because of previous errors."a ) d\B8a80 e\B8a88 f\B8a96 g\B8a104 \Q8a72	0 \Q8a80	0 \Q8a88	0 \Q8a96	0 \Q8a104	0 h:resp_array_hdr	ag ?h( ?e Y:m1	de .1 ) i\!df j\!b256 k\!\B8j16	16392 l0 W<lf( m:resp_frame	\vilk0 ?O!mEm수' n:redis_dispatch	Vil+lmkab ?n( ?e Y:m1	de .1 ) +lm ) ?e Y:m1	de 0
+
+# ===================== COMMAND DISPATCH =====================
+# Entry from redis_decode: handles MULTI queuing vs immediate execution.
+4-redis_command'ab"c e\!d256 \Q8e144+\B8e144	1 \Q8e0+\B8e88*\B8c64	32800 f\B8b8 g\B8b16 hVaf+fg ?&\B8c72	1( ?:resp_word	h\b"exec".:rc_exec	cd ?:resp_word	h\b"discard"( Y:rtx_clear	c .:resp_ok	c ) ?:resp_word	h\b"multi".:resp_err	\b"ERR MULTI calls can not be nested"c .:rtx_queue	ac ) ?:resp_word	h\b"multi"( ?D\B8b0	1.:resp_bad_arity	c \Q8c72	1 .:resp_ok	c ) ?:resp_word	h\b"exec".:resp_err	\b"ERR EXEC without MULTI"c ?:resp_word	h\b"discard".:resp_err	\b"ERR DISCARD without MULTI"c :redis_dispatch	abcd
+
+# Fast-path hot verbs first (PING, SET, GET, DEL, INCR, EXPIRE, TTL)
+4-redis_dispatch'ab"c e\B8b0 f\B8b8 g\B8b16 hVaf+fg ?:resp_word	h\b"ping"( ?Ee1.:resp_append	\b"+PONG\r\n"c ?De2.:resp_bad_arity	c i\B8b24 j\B8b32 .:resp_bulk	Vai+ijc ) ?:resp_word	h\b"get"( ?De2.:resp_bad_arity	c i\B8b24 j\B8b32 k:redis_find	Vai+ijd .:rc_get_str	ck ) ?:resp_word	h\b"set"( ?<e3.:resp_bad_arity	c .:rc_set	abcd ) ?:resp_word	h\b"del".:rc_del	abcd ?:resp_word	h\b"incr".:rc_incrby	abcd1	0 ?:resp_word	h\b"decr".:rc_incrby	abcd18446744073709551615	0 ?:resp_word	h\b"incrby".:rc_incrby	abcd0	1 ?:resp_word	h\b"decrby".:rc_incrby	abcd1	1 ?:resp_word	h\b"incrbyfloat".:rc_incrbyfloat	abcd ?:resp_word	h\b"expire".:rc_expire	abcd1000	0 ?:resp_word	h\b"pexpire".:rc_expire	abcd1	0 ?:resp_word	h\b"expireat".:rc_expire	abcd1000	1 ?:resp_word	h\b"pexpireat".:rc_expire	abcd1	1 ?:resp_word	h\b"ttl".:rc_ttl	abcd1 ?:resp_word	h\b"pttl".:rc_ttl	abcd0 ?:resp_word	h\b"persist".:rc_persist	abcd :redis_dispatch_more	abcd
+
+4-redis_dispatch_more'ab"c e\B8b0 f\B8b8 g\B8b16 hVaf+fg ?:resp_word	h\b"mget".:rc_mget	abcd ?:resp_word	h\b"mset".:rc_mset	abcd0 ?:resp_word	h\b"msetnx".:rc_mset	abcd1 ?:resp_word	h\b"setnx".:rc_setnx	abcd ?:resp_word	h\b"setex".:rc_setex	abcd1000 ?:resp_word	h\b"psetex".:rc_setex	abcd1 ?:resp_word	h\b"getdel".:rc_getdel	abcd ?:resp_word	h\b"getset".:rc_getset	abcd ?:resp_word	h\b"append".:rc_append	abcd ?:resp_word	h\b"strlen".:rc_strlen	abcd ?:resp_word	h\b"getrange".:rc_getrange	abcd ?:resp_word	h\b"substr".:rc_getrange	abcd ?:resp_word	h\b"setrange".:rc_setrange	abcd ?:resp_word	h\b"unlink".:rc_del	abcd ?:resp_word	h\b"exists".:rc_exists	abcd ?:resp_word	h\b"type".:rc_type	abcd ?:resp_word	h\b"keys".:rc_keys	abcd ?:resp_word	h\b"scan".:rc_scan	abcd ?:resp_word	h\b"rename".:rc_rename	abcd0 ?:resp_word	h\b"renamenx".:rc_rename	abcd1 :redis_dispatch_types	abcd
+
+4-redis_dispatch_types'ab"c e\B8b0 f\B8b8 g\B8b16 hVaf+fg ?:resp_word	h\b"hset".:rc_hset	abcd0 ?:resp_word	h\b"hmset".:rc_hset	abcd1 ?:resp_word	h\b"hsetnx".:rc_hsetnx	abcd ?:resp_word	h\b"hget".:rc_hget	abcd ?:resp_word	h\b"hmget".:rc_hmget	abcd ?:resp_word	h\b"hdel".:rc_hdel	abcd ?:resp_word	h\b"hexists".:rc_hexists	abcd ?:resp_word	h\b"hlen".:rc_hlen	abcd ?:resp_word	h\b"hkeys".:rc_hiter	abcd0 ?:resp_word	h\b"hvals".:rc_hiter	abcd1 ?:resp_word	h\b"hgetall".:rc_hiter	abcd2 ?:resp_word	h\b"hincrby".:rc_hincrby	abcd ?:resp_word	h\b"hincrbyfloat".:rc_hincrbyfloat	abcd ?:resp_word	h\b"lpush".:rc_lpush	abcd0 ?:resp_word	h\b"rpush".:rc_lpush	abcd1 ?:resp_word	h\b"lpop".:rc_lpop	abcd0 ?:resp_word	h\b"rpop".:rc_lpop	abcd1 ?:resp_word	h\b"llen".:rc_llen	abcd ?:resp_word	h\b"lrange".:rc_lrange	abcd ?:resp_word	h\b"lindex".:rc_lindex	abcd ?:resp_word	h\b"lset".:rc_lset	abcd ?:resp_word	h\b"ltrim".:rc_ltrim	abcd ?:resp_word	h\b"lrem".:rc_lrem	abcd :redis_dispatch_types2	abcd
+
+4-redis_dispatch_types2'ab"c e\B8b0 f\B8b8 g\B8b16 hVaf+fg ?:resp_word	h\b"sadd".:rc_sadd	abcd ?:resp_word	h\b"srem".:rc_srem	abcd ?:resp_word	h\b"smembers".:rc_smembers	abcd ?:resp_word	h\b"sismember".:rc_sismember	abcd ?:resp_word	h\b"smismember".:rc_smismember	abcd ?:resp_word	h\b"scard".:rc_scard	abcd ?:resp_word	h\b"spop".:rc_spop	abcd ?:resp_word	h\b"sunion".:rc_setop	abcd0 ?:resp_word	h\b"sinter".:rc_setop	abcd1 ?:resp_word	h\b"sdiff".:rc_setop	abcd2 ?:resp_word	h\b"zadd".:rc_zadd	abcd ?:resp_word	h\b"zrem".:rc_zrem	abcd ?:resp_word	h\b"zscore".:rc_zscore	abcd ?:resp_word	h\b"zcard".:rc_zcard	abcd ?:resp_word	h\b"zrank".:rc_zrank	abcd0 ?:resp_word	h\b"zrevrank".:rc_zrank	abcd1 ?:resp_word	h\b"zrange".:rc_zrange	abcd0 ?:resp_word	h\b"zrevrange".:rc_zrange	abcd1 ?:resp_word	h\b"zrangebyscore".:rc_zbyscore	abcd0 ?:resp_word	h\b"zcount".:rc_zbyscore	abcd1 ?:resp_word	h\b"zincrby".:rc_zincrby	abcd ?:resp_word	h\b"zpopmin".:rc_zpop	abcd0 ?:resp_word	h\b"zpopmax".:rc_zpop	abcd1 :redis_dispatch_sys	abcd
+
+4-redis_dispatch_sys'ab"c e\B8b0 f\B8b8 g\B8b16 hVaf+fg ?:resp_word	h\b"echo"( ?De2.:resp_bad_arity	c i\B8b24 j\B8b32 .:resp_bulk	Vai+ijc ) ?:resp_word	h\b"select".:rc_select	abcd ?:resp_word	h\b"dbsize".:rc_dbsize	abcd ?:resp_word	h\b"flushdb".:rc_flushdb	abcd ?:resp_word	h\b"flushall".:rc_flushall	abcd ?:resp_word	h\b"time".:rc_time	abcd ?:resp_word	h\b"info".:rc_info	abcd ?:resp_word	h\b"subscribe".:rc_subscribe	abcd ?:resp_word	h\b"unsubscribe".:rc_unsubscribe	abcd ?:resp_word	h\b"publish".:rc_publish	abcd ?:resp_word	h\b"quit"( \Q8c56|\B8c56	1 .:resp_ok	c ) ?:resp_word	h\b"command".:resp_empty_array	c ?:resp_word	h\b"config".:resp_empty_array	c ?:resp_word	h\b"client"( ?Ge2( i\B8b24 j\B8b32 ?:resp_word	Vai+ij\b"id".:resp_number	c\B8c112 ) .:resp_ok	c ) :resp_err	\b"ERR unknown command"c

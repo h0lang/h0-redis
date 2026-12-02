@@ -23,16 +23,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: h0lang/h0
-          ref: 40773e91093de4433e61536b7ca5fa45a6f19289
+          ref: 532314afaf7bdde7a56d25a7ceaa56f136621411
           path: _h0
           persist-credentials: false
-      - name: Build static Linux x64 RESP2 server (41.3 KB, zero deps)
+      - name: Build static Linux x64 full Redis server (zero deps)
         run: |
           chmod +x _h0/h0 _h0/bootstrap/seed/h0-linux-x64
-          _h0/h0 build src/h0-redis.h0 -o h0-redis
+          _h0/h0 build "$PWD/src/h0-redis.h0" \
+            --with "$PWD/src/redis-resp.h0" \
+            --with "$PWD/src/redis-store.h0" \
+            --with "$PWD/src/redis-types.h0" \
+            --with "$PWD/src/redis-cmd.h0" \
+            -o h0-redis
           ls -lh h0-redis
-      - name: Run live RESP2 protocol & CLI port tests
-        run: bash tests/test-resp2.sh ./h0-redis
+      - name: Run live RESP2 & full Redis command suite (139 tests)
+        run: |
+          bash tests/test-resp2.sh ./h0-redis
+          python3 -B tests/test-redis-full.py ./h0-redis
       - name: Run live TCP QPS, 10k-key & 16-client benchmark
         run: bash bench/run.sh ./h0-redis
       - uses: actions/upload-artifact@v4
@@ -52,35 +59,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: h0lang/h0
-          ref: 40773e91093de4433e61536b7ca5fa45a6f19289
+          ref: 532314afaf7bdde7a56d25a7ceaa56f136621411
           path: _h0
           persist-credentials: false
-      - name: Build standalone Windows PE RESP2 server
+      - name: Build standalone Windows PE full Redis server
         shell: cmd
-        run: _h0\h0.cmd build src\h0-redis.h0 -o h0-redis.exe
-      - name: Verify live Windows TCP RESP2 PING/SET/GET/INCR + explicit port
+        run: _h0\h0.cmd build "%CD%\src\h0-redis.h0" --with "%CD%\src\redis-resp.h0" --with "%CD%\src\redis-store.h0" --with "%CD%\src\redis-types.h0" --with "%CD%\src\redis-cmd.h0" -o h0-redis.exe
+      - name: Verify live Windows TCP full Redis suite (139 tests)
         shell: pwsh
         run: |
-          @'
-          import socket, subprocess
-          p = subprocess.Popen(['h0-redis.exe', '16379'], stdout=subprocess.PIPE)
-          try:
-            port = int(p.stdout.readline().decode().strip())
-            assert port == 16379, f'expected 16379 got {port}'
-            with socket.create_connection(('127.0.0.1', port), timeout=5) as s, s.makefile('rb') as reply:
-              s.sendall(b'*1\r\n$4\r\nPING\r\n')
-              assert reply.readline() == b'+PONG\r\n'
-              s.sendall(b'*3\r\n$3\r\nSET\r\n$1\r\na\r\n$2\r\nh0\r\n')
-              assert reply.readline() == b'+OK\r\n'
-              s.sendall(b'*2\r\n$3\r\nGET\r\n$1\r\na\r\n')
-              assert reply.readline() + reply.readline() == b'$2\r\nh0\r\n'
-              s.sendall(b'*2\r\n$4\r\nINCR\r\n$1\r\nc\r\n')
-              assert reply.readline() == b':1\r\n'
-            print('Windows h0-redis.exe RESP2 PASSED on explicit port', port)
-          finally:
-            p.terminate()
-            p.wait(timeout=5)
-          '@ | python -
+          python -B tests/test-redis-full.py .\h0-redis.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "Windows h0-redis.exe PASSED ($((Get-Item h0-redis.exe).Length) bytes)"
       - uses: actions/upload-artifact@v4
         with:
           name: h0-redis-windows-x64
