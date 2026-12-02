@@ -13,17 +13,17 @@
 
 ---
 
-## Head-to-Head vs Real `redis-server 7.4.2` (Same Debian Linux x86-64 Host · Loopback TCP)
+## Head-to-Head vs Real `redis-server 7.4.2` (Same Debian Linux x86-64 Host, Loopback TCP)
 
 Both servers ran back-to-back on the exact same machine with `TCP_NODELAY` (`redis-server 7.4.2` compiled with `-O3 -flto MALLOC=libc`, `--save "" --appendonly no`). Live process RAM is read directly from `/proc/<pid>/status` (`VmRSS`).
 
 | Workload (Loopback TCP) | **h0-redis** (`41.3 KB` ELF) | **`redis-server 7.4.2`** (`2,929 KB`) | Comparison |
 | --- | ---: | ---: | ---: |
 | **Static binary size** | **41.3 KB** *(0 deps)* | 2,929 KB *(+libc/pthread)* | **71× smaller** |
-| **`PING` sequential (5k reqs)** | **15,092 req/s** *(p50 21.8 µs · p99 44.9 µs)* | 9,753 req/s *(p50 25.5 µs · p99 58.1 µs)* | **1.55× faster** |
-| **`GET` sequential (5k reqs)** | **14,913 req/s** *(p50 21.5 µs · p99 46.2 µs)* | 12,534 req/s *(p50 20.3 µs · p99 49.9 µs)* | **1.19× faster** |
-| **`SET` sequential (5k reqs)** | **12,771 req/s** *(p50 21.1 µs · p99 43.2 µs)* | 14,852 req/s *(p50 20.0 µs · p99 37.7 µs)* | 0.86× |
-| **`INCR` sequential (5k reqs)** | **12,529 req/s** *(p50 22.3 µs · p99 43.8 µs)* | 12,526 req/s *(p50 20.0 µs · p99 47.1 µs)* | **1.00× (parity)** |
+| **`PING` sequential (5k reqs)** | **15,092 req/s** *(p50 21.8 µs, p99 44.9 µs)* | 9,753 req/s *(p50 25.5 µs, p99 58.1 µs)* | **1.55× faster** |
+| **`GET` sequential (5k reqs)** | **14,913 req/s** *(p50 21.5 µs, p99 46.2 µs)* | 12,534 req/s *(p50 20.3 µs, p99 49.9 µs)* | **1.19× faster** |
+| **`SET` sequential (5k reqs)** | **12,771 req/s** *(p50 21.1 µs, p99 43.2 µs)* | 14,852 req/s *(p50 20.0 µs, p99 37.7 µs)* | 0.86× |
+| **`INCR` sequential (5k reqs)** | **12,529 req/s** *(p50 22.3 µs, p99 43.8 µs)* | 12,526 req/s *(p50 20.0 µs, p99 47.1 µs)* | **1.00× (parity)** |
 | **`PING` pipelined (P=16, 20k)** | **144,193 req/s** | 140,344 req/s | **1.03× (parity)** |
 | **`GET` pipelined (P=16, 20k)** | **223,791 req/s** | 229,593 req/s | **0.97× (parity)** |
 | **Idle / warm single-key `VmRSS`** | **4–88 KB** *(0.004–0.09 MB)* | 5,484 KB *(5.36 MB)* | **62×–1,370× smaller** |
@@ -47,6 +47,22 @@ Both servers ran back-to-back on the exact same machine with `TCP_NODELAY` (`red
 - `EXPIRE key seconds [NX | XX | GT | LT]` & `PEXPIRE key ms [NX | XX | GT | LT]`
 - `TTL key` & `PTTL key` — remaining lifetime (`-2` missing, `-1` no expiry); active 25 ms sweep + lazy expiration on read
 - Up to 256 simultaneous TCP connections, 16 MiB input buffer cap, 256 KiB output backpressure
+
+## Start a local RESP2 server
+
+Install from the [Debian or Ubuntu x64 package](https://github.com/h0lang/h0/releases/tag/v0.1.1) or the [Windows Scoop bucket](https://github.com/h0lang/scoop-h0). Start the server on port 16379:
+
+```sh
+h0-redis 16379
+```
+
+The server listens on loopback and prints `16379`. From a second terminal, if you have `redis-cli`, run:
+
+```sh
+redis-cli -h 127.0.0.1 -p 16379 ping
+```
+
+The reply is `PONG`. Stop the server with Ctrl+C when finished.
 
 ## Build & Run
 
