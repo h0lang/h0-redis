@@ -57,6 +57,18 @@ cd h0-redis
 python3 -B tests/test-redis-full.py ./h0-redis
 ```
 
+## Recorded redis-py client replay (Windows x64)
+
+An owner-run fixture connects the released native H0 Redis **0.2.0** to **redis-py 8.2.0**, explicitly using **RESP2**. On Windows x64 with Python **3.12.14**, it checked ten exact Python `bool`, `bytes`, `int` and `None` results, including Hash operations and `SELECT` database isolation, on one held TCP connection. Two default `CLIENT SETINFO` metadata exchanges were observed separately; their acknowledgements do not establish metadata persistence.
+
+The [source replay ZIP](https://github.com/h0lang/h0-redis/releases/download/v0.2.0/h0-redis-py-8.2.0-windows-replay-portable-2026-12-05.zip) includes the native executable, the separate hash-pinned Python client wheel, licenses, raw socket records, an offline verifier and its README recipe. It requires Python **>=3.11.3** with `venv`/`ensurepip` and a writable Windows folder. A fresh extraction, offline installation and the ten checks passed; the same captured result also passed normal and `-O` verification, including rejection of a deliberately wrong GET reference. The first trial's strict post-exit port-observation failure remains preserved.
+
+ZIP SHA256: `3fb7596ea2e4b910856626145da3b17dbbc0ff6989d69980f5e2bb9d302a2549` (895,941 bytes).
+
+[Verification JSON](https://github.com/h0lang/h0-redis/releases/download/v0.2.0/h0-redis-py-8.2.0-windows-verification-2026-12-05.json) SHA256: `5431ab3951ce7ce3d5f55642eca3489f9f6ab942948820818cfe3ea4be3cc439`.
+
+This is a selected Windows-only client fixture, not a default RESP3 or full Redis compatibility test, performance benchmark, model run, upstream endorsement or external adoption.
+
 ## License
 
 Apache 2.0 — part of the [Project H0](https://h0lang.com) native ecosystem.
